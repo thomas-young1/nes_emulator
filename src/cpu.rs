@@ -185,6 +185,13 @@ impl CPU {
         hi << 8 | lo
     }
 
+    fn and_with_reg_a(&mut self, data: u8) {
+        self.register_a &= data;
+        self.update_zero_and_neg_flags(self.register_a);
+        self.status
+            .set(CpuFlags::CARRY, self.status.contains(CpuFlags::NEGATIVE))
+    }
+
     fn adc(&mut self, mode: &AddressingMode) {
         let addr = self.get_operand_address(mode);
         let num = self.mem_read(addr);
@@ -690,10 +697,7 @@ impl CPU {
                 0x0b | 0x2b => {
                     let addr = self.get_operand_address(&opcode.mode);
                     let data = self.mem_read(addr);
-                    self.register_a &= data;
-                    self.update_zero_and_neg_flags(self.register_a);
-                    self.status
-                        .set(CpuFlags::CARRY, self.status.contains(CpuFlags::NEGATIVE))
+                    self.and_with_reg_a(data);
                 }
 
                 /* *AAX */
@@ -707,12 +711,35 @@ impl CPU {
                 0x6b => {
                     let addr = self.get_operand_address(&opcode.mode);
                     let data = self.mem_read(addr);
-                    self.register_a &= data;
-                    self.update_zero_and_neg_flags(self.register_a);
-                    self.status
-                        .set(CpuFlags::CARRY, self.status.contains(CpuFlags::NEGATIVE));
+                    self.and_with_reg_a(data);
+                    self.ror_acc();
 
-                    // TODO
+                    let bit_5 = (self.register_a >> 5) & 1;
+                    let bit_6 = (self.register_a >> 6) & 1;
+
+                    self.status.set(CpuFlags::CARRY, bit_6 == 1);
+                    self.status.set(CpuFlags::OVERFLOW, bit_5 ^ bit_6 == 1);
+
+                    self.update_zero_and_neg_flags(self.register_a);
+                }
+
+                /* *ASR */
+                0x4b => {
+                    let addr = self.get_operand_address(&opcode.mode);
+                    let data = self.mem_read(addr);
+                    self.and_with_reg_a(data);
+                    self.lsr_acc();
+                }
+
+                /* *ATX */
+                0xab => {
+                    self.lda(&opcode.mode);
+                    self.txa()
+                }
+
+                /* *AXA */
+                0x9f | 0x93 => {
+                    self.and_with_reg_a(self.register_x);
                 }
 
                 0x00 => return,
